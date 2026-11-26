@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Προσομοιωτής SEM — JEOL JSM 5900LV (v0.4)</title>
+<style>
+  :root { --panel:#15181c; --border:#23282e; --txt:#cdd4db; --dim:#9aa2ab; --amber:#f0b25a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#0b0d0f; color:var(--txt); font-family:system-ui,sans-serif; min-height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:12px 20px; background:#14171a; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  header h1 { font-size:15px; color:#eee; letter-spacing:.5px; }
+  header .sub { font-size:11px; color:#6b737c; }
+  .leds { display:flex; gap:18px; }
+  .led { display:flex; align-items:center; gap:7px; font:11px monospace; color:var(--dim); letter-spacing:2px; }
+  .led .dot { width:10px; height:10px; border-radius:50%; background:#3a3f45; }
+  .led.on .dot { box-shadow:0 0 6px currentColor; }
+  .led.blink .dot { animation:blink .7s infinite; }
+  @keyframes blink { 50% { opacity:.2 } }
+  .wrap { display:flex; flex:1; flex-wrap:wrap; }
+  aside { width:300px; background:var(--panel); border-right:1px solid var(--border); padding:16px; overflow-y:auto; }
+  main { flex:1; min-width:320px; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px 16px; }
+  .frame { background:#111417; border:1px solid var(--border); border-radius:10px; padding:12px; box-shadow:0 0 40px rgba(0,0,0,.6); max-width:100%; }
+  #view { display:block; border-radius:6px; max-width:100%; height:auto; }
+  #acq { margin-top:10px; font:11px monospace; color:#6b737c; text-align:center; }
+  #msg { margin-top:12px; max-width:600px; text-align:center; font-size:13px; background:#1a1e23; border:1px solid #262c33; border-radius:8px; padding:8px 16px; }
+  .spin { display:inline-block; width:11px; height:11px; border:2px solid var(--amber); border-top-color:transparent; border-radius:50%; animation:rot .8s linear infinite; vertical-align:-2px; margin-right:8px; }
+  @keyframes rot { to { transform:rotate(360deg) } }
+  button { cursor:pointer; border:none; border-radius:5px; font-family:inherit; }
+  button:disabled { opacity:.3; cursor:default; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--amber); outline-offset:2px; }
+  .power { width:100%; padding:9px; font-weight:600; font-size:13px; border:1px solid #2c333a; margin-bottom:14px; background:#1f3a24; color:#8fe89f; }
+  .power.off { background:#3a2020; color:#ff8f8f; }
+  .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px; margin-bottom:18px; }
+  .row3 button { padding:7px 0; font-size:12px; background:#374151; color:#e5e7eb; }
+  .row3 .ht { background:#92580f; color:#ffe9c7; }
+  .sect { font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#6b737c; margin:14px 0 8px; }
+  label { display:block; font-size:11px; color:var(--dim); margin-bottom:4px; }
+  select { width:100%; background:#1f2937; color:#eee; border:1px solid #374151; border-radius:5px; padding:6px 8px; font-size:13px; margin-bottom:12px; }
+  .sl { margin-bottom:12px; }
+  .sl .hd { display:flex; justify-content:space-between; font-size:11px; color:var(--dim); margin-bottom:3px; }
+  .sl .hd b { color:var(--amber); font:11px monospace; }
+  input[type=range] { width:100%; accent-color:#f0a13c; }
+  input[type=range]:disabled { opacity:.3; }
+  .scan { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-bottom:16px; }
+  .scan button { padding:5px 0; font-size:11px; background:#2a2f36; color:var(--dim); }
+  .scan button.act { background:#b45309; color:#ffe9c7; }
+  .hint { font-size:10px; color:#6b737c; text-align:center; margin-bottom:14px; line-height:1.45; }
+  .auto { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-bottom:14px; }
+  .auto button { padding:7px 0; font-size:12px; background:#374151; color:#e5e7eb; }
+  .adv-t { background:none; color:var(--amber); font-size:11px; margin-bottom:6px; }
+  .adv { border-left:1px solid #374151; padding-left:8px; margin-bottom:14px; display:none; }
+  .exch { width:100%; padding:7px; font-size:12px; background:#1f2430; color:#aab2bd; border:1px solid #374151; display:none; }
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; align-items:center; justify-content:center; z-index:10; padding:16px; }
+  .modal { width:500px; max-width:100%; background:#181c21; border:1px solid #2a3038; border-radius:10px; padding:22px; }
+  .modal h3 { color:#eee; font-size:15px; margin-bottom:4px; }
+  .modal p { font-size:11px; color:#6b737c; margin-bottom:14px; }
+  .spec { width:100%; text-align:left; padding:11px 14px; margin-bottom:8px; background:#1f2937; border:1px solid #374151; color:#eee; }
+  .spec:hover { background:#2a3441; }
+  .spec small { display:block; color:#6b737c; font-size:11px; margin-top:3px; line-height:1.4; }
+  @media (max-width:760px){ aside{width:100%;border-right:none;border-bottom:1px solid var(--border)} }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>ΠΡΟΣΟΜΟΙΩΤΗΣ SEM — JEOL JSM 5900LV</h1>
+    <div class="sub">Έκδοση v0.4 · Πραγματικές μικρογραφίες εργαστηρίου · Εργαστήριο Ηλεκτροτεχνικών Υλικών ΑΠΘ</div>
+  </div>
+  <div class="leds">
+    <div class="led" id="ledP" style="color:#7dd87d"><span class="dot"></span>POWER</div>
+    <div class="led" id="ledV" style="color:#ffb02e"><span class="dot"></span>VAC</div>
+    <div class="led" id="ledH" style="color:#ff5d5d"><span class="dot"></span>HT</div>
+  </div>
+</header>
+
+<div class="wrap">
+<aside>
+  <button class="power" id="btnPower">ΕΝΕΡΓΟΠΟΙΗΣΗ (ON)</button>
+  <div class="row3">
+    <button id="btnVent" disabled>VENT</button>
+    <button id="btnEvac" disabled>EVAC</button>
+    <button id="btnHT" class="ht" disabled>HT ON</button>
+  </div>
+
+  <div class="sect">Παράμετροι δέσμης</div>
+  <label for="kv">Accelerating Voltage</label>
+  <select id="kv" disabled><option>1</option><option>5</option><option selected>10</option><option>15</option><option>20</option><option>25</option><option>30</option></select>
+  <label for="wd">Working Distance (mm)</label>
+  <select id="wd" disabled><option>5</option><option>8</option><option>9</option><option>10</option><option selected>13</option><option>15</option><option>20</option><option>30</option><option>48</option></select>
+  <div class="sl"><div class="hd"><span>Spot size</span><b id="vSpot">40</b></div><input type="range" id="spot" min="1" max="99" value="40" disabled></div>
+  <label>Ταχύτητα σάρωσης</label>
+  <div class="scan" id="scan">
+    <button data-s="1" title="γρήγορη σάρωση" disabled>1</button>
+    <button data-s="2" class="act" disabled>2</button>
+    <button data-s="3" disabled>3</button>
+    <button data-s="4" title="αργή σάρωση" disabled>4</button>
+  </div>
+
+  <div class="sect">Μεγέθυνση</div>
+  <div class="sl"><div class="hd"><span id="magLabel">Βήμα μεγέθυνσης</span><b id="vMg">—</b></div><input type="range" id="mg" min="0" max="0" value="0" disabled></div>
+  <div class="hint">Κάθε βήμα φορτώνει διαφορετική λήψη του ίδιου δείγματος στη συγκεκριμένη μεγέθυνση.</div>
+
+  <div class="sect">Εικόνα</div>
+  <div class="sl"><div class="hd"><span>Φωτεινότητα</span><b id="vBr">0</b></div><input type="range" id="br" min="-100" max="100" value="0" disabled></div>
+  <div class="sl"><div class="hd"><span>Αντίθεση</span><b id="vCn">0</b></div><input type="range" id="cn" min="-100" max="100" value="0" disabled></div>
+  <div class="sl"><div class="hd"><span>Εστίαση</span><b id="vFo">50</b></div><input type="range" id="fo" min="0" max="100" value="50" disabled></div>
+  <div class="auto">
+    <button id="aFo" disabled>Auto Focus</button>
+    <button id="aBC" disabled>Auto B/C</button>
+  </div>
+
+  <button class="adv-t" id="advT">▸ Διόρθωση αστιγματισμού</button>
+  <div class="adv" id="adv">
+    <div class="sl"><div class="hd"><span>Stigmator X</span><b id="vSx">50</b></div><input type="range" id="sx" min="0" max="100" value="50" disabled></div>
+    <div class="sl"><div class="hd"><span>Stigmator Y</span><b id="vSy">50</b></div><input type="range" id="sy" min="0" max="100" value="50" disabled></div>
+    <div class="hint" style="text-align:left">Η δέσμη έχει τυχαίο αρχικό αστιγματισμό. Μηδενίστε τις ραβδώσεις ρυθμίζοντας X/Y.</div>
+  </div>
+
+  <button class="exch" id="exch">Specimen Exchange</button>
+</aside>
+
+<main>
+  <div class="frame"><canvas id="view" width="640" height="480"></canvas></div>
+  <div id="acq"></div>
+  <div id="msg">Γυρίστε τον κεντρικό διακόπτη στη θέση ON.</div>
+</main>
+</div>
+
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h3>Τοποθέτηση δείγματος</h3>
+    <p>Διαθέσιμα δείγματα της βιβλιοθήκης μικρογραφιών του εργαστηρίου.</p>
+    <div id="specList"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   ΒΙΒΛΙΟΘΗΚΗ ΜΙΚΡΟΓΡΑΦΙΩΝ
+   ------------------------------------------------------------
+   Πραγματικές λήψεις του εργαστηρίου. Κάθε δείγμα διαθέτει τη
+   δική του σειρά μεγεθύνσεων· η αλλαγή μεγέθυνσης φορτώνει άλλη
+   λήψη, όχι ψηφιακή μεγέθυνση της ίδιας εικόνας.
+
+   Πεδία κάθε λήψης:
+     mag     : μεγέθυνση της λήψης
+     file    : όνομα αρχείου στον φάκελο images/
+     fieldUm : πραγματικό πλάτος πεδίου σε μικρόμετρα
+               (από τη μπάρα κλίμακας του οργάνου)
+     kv, wd  : πραγματικές συνθήκες λήψης
+     date    : ημερομηνία λήψης
+
+   ΠΡΟΣΘΗΚΗ ΝΕΑΣ ΛΗΨΗΣ: αντιγράφετε το αρχείο στον φάκελο images/
+   και προσθέτετε μία γραμμή στη σειρά του αντίστοιχου δείγματος.
+   ============================================================ */
+const SAMPLES = [
+  {
+    id: "KH4",
+    name: "Δείγμα KH4",
+    note: "Σειρά 5 λήψεων · ×50 έως ×1.000",
+    shots: [
+      { mag:   50, file:"KH4_x50.jpg",   fieldUm:2415.1, kv:10, wd:12.76, date:"06/11/2025" },
+      { mag:  100, file:"KH4_x100.jpg",  fieldUm:1207.5, kv:10, wd:12.76, date:"06/11/2025" },
+      { mag:  200, file:"KH4_x200.jpg",  fieldUm: 600.9, kv:10, wd:12.76, date:"06/11/2025" },
+      { mag:  500, file:"KH4_x500.jpg",  fieldUm: 241.5, kv:10, wd:12.76, date:"06/11/2025" },
+      { mag: 1000, file:"KH4_x1000.jpg", fieldUm: 120.8, kv:10, wd:12.76, date:"06/11/2025" },
+    ],
+  },
+  {
+    id: "KH5",
+    name: "Δείγμα KH5",
+    note: "Σειρά 2 λήψεων · ×100 και ×200",
+    shots: [
+      { mag:  100, file:"KH5_x100.jpg",  fieldUm:1207.5, kv:10, wd:12.76, date:"06/11/2025" },
+      { mag:  200, file:"KH5_x200.jpg",  fieldUm: 600.9, kv:10, wd:12.76, date:"06/11/2025" },
+    ],
+  },
+  {
+    id: "PCL_DCM_108",
+    name: "Δείγμα PCL/DCM 108",
+    note: "Σειρά 3 λήψεων · ×500 έως ×2.000",
+    shots: [
+      { mag:  500, file:"PCL_DCM_108_x500.jpg",  fieldUm:241.5, kv:10, wd:8.96, date:"17/03/2026" },
+      { mag: 1000, file:"PCL_DCM_108_x1000.jpg", fieldUm:120.8, kv:10, wd:8.96, date:"17/03/2026" },
+      { mag: 2000, file:"PCL_DCM_108_x2000.jpg", fieldUm: 60.1, kv:10, wd:8.96, date:"17/03/2026" },
+    ],
+  },
+];
+
+const DWELL = {1:1, 2:3, 3:10, 4:30};
+const VW = 640, VH = 480;
+
+/* ============================================================
+   ΚΑΤΑΣΤΑΣΗ
+   ============================================================ */
+const S = {
+  power:false, phase:"off", busy:false,
+  sample:null, magIdx:0,
+  kv:10, spot:40, wd:13, scan:2,
+  br:0, cn:0, fo:50, sx:50, sy:50,
+  tgX:30+Math.floor(Math.random()*40),
+  tgY:30+Math.floor(Math.random()*40),
+};
+
+const $ = (id) => document.getElementById(id);
+const view = $("view"), vctx = view.getContext("2d");
+const noiseCv = document.createElement("canvas");
+noiseCv.width = VW; noiseCv.height = VH;
+const nctx = noiseCv.getContext("2d");
+
+/* ============================================================
+   ΦΟΡΤΩΣΗ ΕΙΚΟΝΩΝ
+   ============================================================ */
+const cache = new Map();
+let current = null, loading = false;
+
+function loadImage(url) {
+  if (cache.has(url)) return Promise.resolve(cache.get(url));
+  return new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => { cache.set(url, im); resolve(im); };
+    im.onerror = () => reject(new Error("Δεν βρέθηκε η εικόνα: " + url));
+    im.src = url;
+  });
+}
+
+function shot() { return S.sample ? S.sample.shots[S.magIdx] : null; }
+
+async function showCurrent() {
+  const sh = shot();
+  if (!sh) return;
+  loading = true; render();
+  try {
+    current = await loadImage("images/" + sh.file);
+  } catch (e) {
+    current = null;
+    msg("Σφάλμα: " + e.message + ". Ελέγξτε ότι ο φάκελος images/ βρίσκεται δίπλα στο index.html.");
+  }
+  loading = false;
+  render(); updateAcq();
+}
+
+function preload(sample) {
+  sample.shots.forEach((s) => loadImage("images/" + s.file).catch(() => {}));
+}
+
+/* ============================================================
+   ΕΠΕΞΕΡΓΑΣΙΑ ΕΙΚΟΝΑΣ
+   Η φωτογραφία είναι πραγματική λήψη· τα ρυθμιστικά εφαρμόζουν
+   πάνω της φωτεινότητα, αντίθεση, ευκρίνεια και θόρυβο.
+   ============================================================ */
+function effects() {
+  const I = Math.pow(S.spot / 50, 2) + 0.04;
+  let sigma = 30 / Math.sqrt(I * DWELL[S.scan]);
+  sigma *= 1 + Math.max(0, 12 - S.kv) * 0.06;
+
+  const target = (S.wd - 5) / 43 * 100;
+  const defocus = Math.abs(S.fo - target);
+  const blur = Math.min(12, defocus * 0.13
+                          + Math.max(0, (S.spot - 15) / 26)
+                          + (S.kv > 20 ? (S.kv - 20) * 0.06 : 0));
+
+  const bright = (0.62 + S.kv * 0.024) * (1 + S.br / 130);
+  const contrast = 1 + S.cn / 140;
+  return { sigma, blur, bright, contrast };
+}
+
+function drawNoise(sigma) {
+  if (sigma < 0.6) return;
+  const im = nctx.createImageData(VW, VH);
+  const d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    let g = 128 + (Math.random() + Math.random() + Math.random() - 1.5) * sigma;
+    g = g < 0 ? 0 : g > 255 ? 255 : g;
+    d[i] = d[i+1] = d[i+2] = g;
+    d[i+3] = 255;
+  }
+  nctx.putImageData(im, 0, 0);
+  vctx.save();
+  vctx.globalCompositeOperation = "overlay";
+  vctx.drawImage(noiseCv, 0, 0);
+  vctx.restore();
+}
+
+function render() {
+  vctx.setTransform(1, 0, 0, 1, 0, 0);
+  vctx.fillStyle = "#050505";
+  vctx.fillRect(0, 0, VW, VH);
+  if (S.phase !== "htOn") return;
+
+  if (loading || !current) {
+    vctx.fillStyle = "#6b737c";
+    vctx.font = "13px system-ui, sans-serif";
+    vctx.textAlign = "center";
+    vctx.fillText(loading ? "Φόρτωση λήψης…" : "Δεν φορτώθηκε εικόνα", VW/2, VH/2);
+    vctx.textAlign = "left";
+    return;
+  }
+
+  const e = effects();
+  const sh = shot();
+
+  // 1. ολόκληρη η λήψη, με επεξεργασία ευκρίνειας / φωτεινότητας / αντίθεσης
+  vctx.filter = `blur(${e.blur.toFixed(2)}px) brightness(${e.bright.toFixed(2)}) contrast(${e.contrast.toFixed(2)}) grayscale(1)`;
+  vctx.drawImage(current, 0, 0, current.naturalWidth, current.naturalHeight, 0, 0, VW, VH);
+
+  // 2. αστιγματισμός: κατευθυντικό διπλό είδωλο
+  const rx = (S.sx - S.tgX) * 0.1, ry = (S.sy - S.tgY) * 0.1;
+  if (Math.abs(rx) > 0.25 || Math.abs(ry) > 0.25) {
+    vctx.globalAlpha = 0.3;
+    for (const s of [-1, 1]) {
+      vctx.drawImage(current, 0, 0, current.naturalWidth, current.naturalHeight, s*rx*1.8, 0, VW, VH);
+      vctx.drawImage(current, 0, 0, current.naturalWidth, current.naturalHeight, 0, s*ry*1.8, VW, VH);
+    }
+    vctx.globalAlpha = 1;
+  }
+  vctx.filter = "none";
+
+  // 3. θόρυβος λήψης
+  drawNoise(e.sigma);
+
+  // 4. μπάρα δεδομένων με βαθμονομημένη κλίμακα από τα μεταδεδομένα του οργάνου
+  vctx.fillStyle = "rgba(0,0,0,.85)";
+  vctx.fillRect(0, VH - 26, VW, 26);
+  vctx.fillStyle = "#e8e8e8";
+  vctx.font = "12px monospace";
+  vctx.fillText(`${S.kv} kV   x${sh.mag.toLocaleString()}   WD ${S.wd} mm   Scan ${S.scan}`, 8, VH - 8);
+
+  let barUm = Math.pow(10, Math.floor(Math.log10(sh.fieldUm / 5)));
+  if (sh.fieldUm / barUm > 20) barUm *= 5;
+  else if (sh.fieldUm / barUm > 10) barUm *= 2;
+  const barPx = barUm / sh.fieldUm * VW;
+  vctx.fillRect(VW - barPx - 92, VH - 12, barPx, 3);
+  vctx.fillText(barUm >= 1000 ? `${barUm/1000} mm` : `${barUm} μm`, VW - 80, VH - 8);
+}
+
+function updateAcq() {
+  const sh = shot();
+  $("acq").textContent = sh
+    ? `Στοιχεία λήψης: ${sh.file} · ${sh.kv} kV · WD ${sh.wd} mm · πεδίο ${sh.fieldUm.toFixed(1)} μm · ${sh.date}`
+    : "";
+}
+
+/* ============================================================
+   UI
+   ============================================================ */
+function led(id, on, blink) {
+  const e = $(id);
+  e.classList.toggle("on", on);
+  e.classList.toggle("blink", !!blink);
+  e.querySelector(".dot").style.background = on ? getComputedStyle(e).color : "#3a3f45";
+}
+function msg(t, spin) { $("msg").innerHTML = (spin ? '<span class="spin"></span>' : "") + t; }
+
+function setUI() {
+  const ht = S.phase === "htOn";
+  led("ledP", S.power); led("ledV", S.phase === "ready" || ht, S.busy); led("ledH", ht);
+  $("btnPower").textContent = S.power ? "ΑΠΕΝΕΡΓΟΠΟΙΗΣΗ" : "ΕΝΕΡΓΟΠΟΙΗΣΗ (ON)";
+  $("btnPower").classList.toggle("off", S.power);
+  $("btnVent").disabled = !S.power || S.busy || S.phase === "vented" || ht;
+  $("btnEvac").disabled = S.phase !== "vented" || S.busy || !S.sample;
+  $("btnHT").disabled = S.phase !== "ready";
+  ["kv","spot","wd"].forEach((id) => $(id).disabled = !S.power);
+  document.querySelectorAll("#scan button").forEach((b) => b.disabled = !S.power);
+  ["br","cn","fo","mg","sx","sy","aFo","aBC"].forEach((id) => $(id).disabled = !ht);
+  $("exch").style.display = ht ? "block" : "none";
+}
+
+function syncLabels() {
+  $("vSpot").textContent = S.spot;
+  $("vBr").textContent = S.br;
+  $("vCn").textContent = S.cn;
+  $("vFo").textContent = S.fo;
+  $("vSx").textContent = S.sx;
+  $("vSy").textContent = S.sy;
+  const sh = shot();
+  $("vMg").textContent = sh ? "×" + sh.mag.toLocaleString() : "—";
+  $("magLabel").textContent = S.sample
+    ? `Λήψη ${S.magIdx + 1} από ${S.sample.shots.length}`
+    : "Βήμα μεγέθυνσης";
+  $("br").value = S.br; $("cn").value = S.cn; $("fo").value = S.fo; $("mg").value = S.magIdx;
+}
+
+SAMPLES.forEach((s) => {
+  const b = document.createElement("button");
+  b.className = "spec";
+  const mags = s.shots.map((x) => "×" + x.mag.toLocaleString()).join(" · ");
+  b.innerHTML = `${s.name}<small>${s.note}<br>Μεγεθύνσεις: ${mags}</small>`;
+  b.onclick = () => pickSample(s);
+  $("specList").appendChild(b);
+});
+
+/* ============================================================
+   ΣΥΜΒΑΝΤΑ
+   ============================================================ */
+$("btnPower").onclick = () => {
+  S.power = !S.power;
+  if (S.power) { S.phase = "on"; msg("Σύστημα σε λειτουργία. Πατήστε [VENT] για αερισμό του θαλάμου."); }
+  else { S.phase = "off"; S.sample = null; current = null; $("acq").textContent = ""; msg("Το μικροσκόπιο απενεργοποιήθηκε."); }
+  setUI(); syncLabels(); render();
+};
+
+$("btnVent").onclick = () => {
+  S.busy = true; setUI(); msg("Αερισμός θαλάμου σε εξέλιξη…", 1);
+  setTimeout(() => {
+    S.busy = false; S.phase = "vented"; setUI();
+    msg("Ο θάλαμος σε ατμοσφαιρική πίεση. Επιλέξτε δείγμα.");
+    $("modalBg").style.display = "flex";
+  }, 1600);
+};
+
+function pickSample(s) {
+  S.sample = s; S.magIdx = 0;
+  $("modalBg").style.display = "none";
+  $("mg").max = s.shots.length - 1;
+  preload(s);
+  msg("Το δείγμα τοποθετήθηκε. Εκκενώστε τον θάλαμο [EVAC].");
+  setUI(); syncLabels();
+}
+
+$("btnEvac").onclick = () => {
+  S.busy = true; setUI(); msg("Εκκένωση θαλάμου (άντληση κενού)…", 1);
+  setTimeout(() => {
+    S.busy = false; S.phase = "ready"; setUI();
+    msg("Υψηλό κενό ΟΚ. Ρυθμίστε kV / Spot / WD και πατήστε [HT ON].");
+  }, 2200);
+};
+
+$("btnHT").onclick = async () => {
+  S.phase = "htOn";
+  S.fo = Math.floor(Math.random() * 100);
+  setUI(); syncLabels();
+  msg("Δέσμη ενεργή. Εστιάστε, ρυθμίστε την εικόνα και αλλάξτε μεγέθυνση για νέα λήψη.");
+  await showCurrent();
+};
+
+$("exch").onclick = () => {
+  S.phase = "on"; S.sample = null; current = null;
+  $("acq").textContent = "";
+  msg("Πατήστε [VENT] για εναλλαγή δείγματος.");
+  setUI(); syncLabels(); render();
+};
+
+$("kv").onchange = (e) => { S.kv = +e.target.value; render(); };
+$("wd").onchange = (e) => { S.wd = +e.target.value; render(); };
+$("spot").oninput = (e) => { S.spot = +e.target.value; syncLabels(); render(); };
+$("br").oninput = (e) => { S.br = +e.target.value; syncLabels(); render(); };
+$("cn").oninput = (e) => { S.cn = +e.target.value; syncLabels(); render(); };
+$("fo").oninput = (e) => { S.fo = +e.target.value; syncLabels(); render(); };
+$("sx").oninput = (e) => { S.sx = +e.target.value; syncLabels(); render(); };
+$("sy").oninput = (e) => { S.sy = +e.target.value; syncLabels(); render(); };
+
+/* Η ΜΕΓΕΘΥΝΣΗ ΦΟΡΤΩΝΕΙ ΑΛΛΗ ΛΗΨΗ */
+$("mg").oninput = (e) => {
+  const idx = +e.target.value;
+  if (idx === S.magIdx) return;
+  S.magIdx = idx;
+  syncLabels();
+  showCurrent();
+};
+
+document.querySelectorAll("#scan button").forEach((b) => {
+  b.onclick = () => {
+    S.scan = +b.dataset.s;
+    document.querySelectorAll("#scan button").forEach((x) => x.classList.toggle("act", x === b));
+    render();
+  };
+});
+
+$("aFo").onclick = () => { S.fo = Math.round((S.wd - 5) / 43 * 100); syncLabels(); render(); };
+$("aBC").onclick = () => { S.br = Math.round((15 - S.kv) * 3); S.cn = 15; syncLabels(); render(); };
+
+$("advT").onclick = () => {
+  const a = $("adv");
+  const open = a.style.display === "block";
+  a.style.display = open ? "none" : "block";
+  $("advT").textContent = (open ? "▸" : "▾") + " Διόρθωση αστιγματισμού";
+};
+
+setUI(); syncLabels(); render();
+</script>
+</body>
+</html>
